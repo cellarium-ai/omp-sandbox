@@ -93,6 +93,28 @@ docker volume rm omp-sandbox-bun
 # Next omp-sandbox run re-initializes the volume from the image
 ```
 
+
+## Installing plugins
+
+Plugins installed with `bun install -g` go into `/home/bun/.bun`, which is the `omp-sandbox-bun` named volume — they persist across container restarts.
+
+Spin up a shell with just the volume mounted (no project dir needed):
+
+```bash
+docker run --rm -it \
+  --mount type=volume,src=omp-sandbox-bun,dst=/home/bun/.bun \
+  --mount type=bind,src="$OMP_HOME_MOUNT_PATH",dst=/home/bun/.omp \
+  omp-sandbox bash
+```
+
+Then inside:
+
+```bash
+bun install -g @some/omp-plugin
+```
+
+Exit the shell. The plugin is available in every subsequent `omp-sandbox` session.
+
 ---
 
 ## Security model
