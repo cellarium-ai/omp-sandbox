@@ -1,6 +1,6 @@
 # OMP Sandbox
 
-A shareable Docker sandbox for [Oh My Pi](https://ohmypi.ai). Clone and run one command to get an isolated OMP environment with persistent state and a named volume for the OMP binary.
+A shareable Docker sandbox for [Oh My Pi](https://ohmypi.ai). Clone and run one command to get isolated OMP environment with one persistent sandbox home.
 
 ## Usage
 
@@ -12,12 +12,11 @@ omp-sandbox /path/to/myproject
 omp-sandbox ~/dev/projects myproject
 ```
 
-OMP opens immediately. For a bash shell instead (e.g. to debug):
+OMP opens immediately. For a bash shell instead:
 
 ```bash
 docker run --rm -it \
-  --mount type=volume,src=omp-sandbox-bun,dst=/home/bun/.bun \
-  --mount type=bind,src="$OMP_HOME_MOUNT_PATH",dst=/home/bun/.omp \
+  --mount "type=bind,src=$SANDBOX_HOME_MOUNT_PATH,dst=/home/bun" \
   omp-sandbox bash
 ```
 
@@ -31,24 +30,58 @@ cd ~/omp-sandbox-repo
 ./install.sh
 ```
 
-The installer checks Docker is installed and running, prompts for your OMP home directory (the persistent data store; defaults to `~/.omp-sandbox-home`), builds the image, and writes both `OMP_HOME_MOUNT_PATH` and the `omp-sandbox` alias directly into your shell config.
+The installer checks Docker is installed and running, prompts for persistent sandbox home directory (defaults to `~/.omp-sandbox-home`), builds image, writes `SANDBOX_HOME_MOUNT_PATH` and `omp-sandbox` alias into shell config.
 
 Reload: `source ~/.zshrc`.
 
 ---
 
-## What `OMP_HOME_MOUNT_PATH` is
+## What `SANDBOX_HOME_MOUNT_PATH` is
 
-This directory is mounted as `/home/bun/.omp` inside every container. OMP stores memory, session history, API login state, and MCP config here. It persists across container restarts. Do **not** point it at your real `~/.omp` — keep it separate so the sandbox agent does not share state with your host OMP.
+This host directory is mounted at `/home/bun` in every container. It contains all sandbox-user state:
 
-Full example `.zshrc` block written by `install.sh` (paths are expanded at install time; re-running updates the block in place):
+```text
+.omp/       OMP memory, sessions, login state, MCP config
+.bun/       Bun package cache, global installs, plugins
+.agents/    Ponytail, Caveman, and other installed agent skills
+```
+
+Do not point it at real laptop home. Use separate directory such as `~/dev/omp_container_mounts`.
+
+Full example `.zshrc` block written by `install.sh`:
 
 ```bash
 # >>> OMP Sandbox >>>
-export OMP_HOME_MOUNT_PATH="/Users/you/.omp-sandbox-home"
+export SANDBOX_HOME_MOUNT_PATH="/Users/you/dev/omp_container_mounts"
 alias omp-sandbox="/Users/you/omp-sandbox-repo/omp-sandbox.sh"
 # <<< OMP Sandbox <<<
 ```
+
+### Move from separate OMP and Bun mounts
+
+Stop running sandboxes first. New mount expects OMP state at `$SANDBOX_HOME_MOUNT_PATH/.omp` and Bun data at `$SANDBOX_HOME_MOUNT_PATH/.bun`.
+
+If current OMP home already is `~/dev/omp_container_mounts/.omp`, no OMP copy is needed. Otherwise:
+
+```bash
+OLD_OMP_HOME="$HOME/.omp-sandbox-home"
+SANDBOX_HOME="$HOME/dev/omp_container_mounts"
+mkdir -p "$SANDBOX_HOME/.omp"
+rsync -a "$OLD_OMP_HOME/" "$SANDBOX_HOME/.omp/"
+```
+
+If current Bun path already is `~/dev/omp_container_mounts/.bun`, no Bun copy is needed. If Bun still uses `omp-sandbox-bun` Docker volume:
+
+```bash
+SANDBOX_HOME="$HOME/dev/omp_container_mounts"
+mkdir -p "$SANDBOX_HOME/.bun"
+docker run --rm \
+  --mount type=volume,src=omp-sandbox-bun,dst=/from,readonly \
+  --mount "type=bind,src=$SANDBOX_HOME/.bun,dst=/to" \
+  omp-sandbox bash -c 'cp -a /from/. /to/'
+```
+
+Run `./install.sh`, enter `$SANDBOX_HOME`, reload shell, restart sandbox. On native Linux, sandbox-home directory must be writable by container's `bun` user.
 
 ---
 
@@ -57,9 +90,9 @@ alias omp-sandbox="/Users/you/omp-sandbox-repo/omp-sandbox.sh"
 If you already have MCP keys in `~/.omp/mcp-keys/` on the host:
 
 ```bash
-mkdir -p "$OMP_HOME_MOUNT_PATH/mcp-keys"
-rsync -av --delete ~/.omp/mcp-keys/ "$OMP_HOME_MOUNT_PATH/mcp-keys/"
-chmod -R go-rwx "$OMP_HOME_MOUNT_PATH"
+mkdir -p "$SANDBOX_HOME_MOUNT_PATH/.omp/mcp-keys"
+rsync -av --delete ~/.omp/mcp-keys/ "$SANDBOX_HOME_MOUNT_PATH/.omp/mcp-keys/"
+chmod -R go-rwx "$SANDBOX_HOME_MOUNT_PATH/.omp"
 ```
 
 If `mcp.json` references absolute host paths (e.g. `~/.omp/mcp-keys/...`), change them to `/home/bun/.omp/mcp-keys/...` in the sandbox copy.
@@ -69,27 +102,22 @@ If `mcp.json` references absolute host paths (e.g. `~/.omp/mcp-keys/...`), chang
 
 ## Updating OMP
 
+OMP updates persist in `$SANDBOX_HOME_MOUNT_PATH/.bun`:
+
 ```bash
 ./omp-update.sh
-```
-
-To reset to the version baked into the image (e.g. after a rebuild):
-```bash
-docker volume rm omp-sandbox-bun
-# Next omp-sandbox run re-initializes the volume from the image
 ```
 
 
 ## Installing plugins
 
-Plugins installed with `bun install -g` go into `/home/bun/.bun`, which is the `omp-sandbox-bun` named volume — they persist across container restarts.
+Plugins installed with `bun install -g` go into `/home/bun/.bun` and persist in sandbox home.
 
-Spin up a shell with just the volume mounted (no project dir needed):
+Spin up shell:
 
 ```bash
 docker run --rm -it \
-  --mount type=volume,src=omp-sandbox-bun,dst=/home/bun/.bun \
-  --mount type=bind,src="$OMP_HOME_MOUNT_PATH",dst=/home/bun/.omp \
+  --mount "type=bind,src=$SANDBOX_HOME_MOUNT_PATH,dst=/home/bun" \
   omp-sandbox bash
 ```
 
@@ -99,7 +127,7 @@ Then inside:
 bun install -g @some/omp-plugin
 ```
 
-Exit the shell. The plugin is available in every subsequent `omp-sandbox` session.
+Exit shell. Plugin is available in every subsequent `omp-sandbox` session.
 
 ---
 
@@ -165,10 +193,9 @@ it down instead of trusting the network:
 
 Mounted into the container:
 - Project dir(s) — read/write
-- `OMP_HOME_MOUNT_PATH` → `/home/bun/.omp` — read/write, persistent
-- Docker volume `omp-sandbox-bun` → `/home/bun/.bun` — OMP binary, updateable
+- `SANDBOX_HOME_MOUNT_PATH` → `/home/bun` — read/write, persistent sandbox-only home
 
-Not mounted: real `~/.omp`, `~/.ssh`, `~/.config/gcloud`, `~/.aws`, Docker socket, full home directory.
+Not mounted: real laptop home, `~/.ssh`, `~/.config/gcloud`, `~/.aws`, Docker socket.
 
 Caps dropped (`--cap-drop=ALL`), `--security-opt=no-new-privileges`, pids/memory/CPU limited.
 

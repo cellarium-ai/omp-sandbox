@@ -9,7 +9,8 @@ set -euo pipefail
 #   omp-sandbox <dir> <subdir>  Mount <dir>, open OMP in <dir>/<subdir>
 #
 # Required env var:
-#   OMP_HOME_MOUNT_PATH   Host path to the persistent OMP home directory
+#   SANDBOX_HOME_MOUNT_PATH   Host path to persistent sandbox home, mounted
+#                             at /home/bun in every container
 #
 # Optional env var:
 #   OLLAMA_BASE_URL   In-container Ollama endpoint for locally hosted models
@@ -31,12 +32,12 @@ if [ -z "$ARG1" ]; then
   exit 1
 fi
 
-DOCKER_OMP_HOME="${OMP_HOME_MOUNT_PATH:-}"
-if [ -z "$DOCKER_OMP_HOME" ]; then
-  echo "Error: OMP_HOME_MOUNT_PATH is not set."
+DOCKER_SANDBOX_HOME="${SANDBOX_HOME_MOUNT_PATH:-}"
+if [ -z "$DOCKER_SANDBOX_HOME" ]; then
+  echo "Error: SANDBOX_HOME_MOUNT_PATH is not set."
   echo ""
   echo "Add this to your ~/.zshrc or ~/.bashrc and reload:"
-  echo '  export OMP_HOME_MOUNT_PATH="$HOME/.omp-sandbox-home"'
+  echo '  export SANDBOX_HOME_MOUNT_PATH="$HOME/.omp-sandbox-home"'
   exit 1
 fi
 
@@ -45,8 +46,9 @@ if [ ! -d "$ARG1" ]; then
   exit 1
 fi
 
-mkdir -p "$DOCKER_OMP_HOME"
-chmod 700 "$DOCKER_OMP_HOME"
+mkdir -p "$DOCKER_SANDBOX_HOME"
+chmod 700 "$DOCKER_SANDBOX_HOME"
+SANDBOX_HOME_ABS="$(cd "$DOCKER_SANDBOX_HOME" && pwd)"
 
 if [ -n "$ARG2" ]; then
   if [ ! -d "$ARG1/$ARG2" ]; then
@@ -67,15 +69,13 @@ else
   CONTAINER_LABEL="$(basename "$ARG1")"
 fi
 
-OMP_HOME_ABS="$(cd "$DOCKER_OMP_HOME" && pwd)"
 CONTAINER_NAME="omp-${CONTAINER_LABEL}-$$"
 
 docker run --rm -it \
   --name "$CONTAINER_NAME" \
   --workdir "$WORKDIR" \
   --mount "type=bind,src=${MOUNT_SRC},dst=${MOUNT_DST}" \
-  --mount "type=bind,src=${OMP_HOME_ABS},dst=/home/bun/.omp" \
-  --mount "type=volume,src=omp-sandbox-bun,dst=/home/bun/.bun" \
+  --mount "type=bind,src=${SANDBOX_HOME_ABS},dst=/home/bun" \
   --add-host=host.docker.internal:host-gateway \
   --security-opt=no-new-privileges \
   --cap-drop=ALL \

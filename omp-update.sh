@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
-# omp-update — update OMP inside the omp-sandbox-bun named volume
+# omp-update — update OMP in persistent sandbox home
 #
 # Usage:
 #   omp-update
@@ -21,15 +21,25 @@ if ! docker info &>/dev/null; then
   exit 1
 fi
 
-echo "Updating OMP in volume omp-sandbox-bun..."
+if [ -z "${SANDBOX_HOME_MOUNT_PATH:-}" ]; then
+  echo "Error: SANDBOX_HOME_MOUNT_PATH is not set."
+  echo "Run ./install.sh first, then reload your shell."
+  exit 1
+fi
+
+mkdir -p "$SANDBOX_HOME_MOUNT_PATH"
+chmod 700 "$SANDBOX_HOME_MOUNT_PATH"
+SANDBOX_HOME_ABS="$(cd "$SANDBOX_HOME_MOUNT_PATH" && pwd)"
+
+echo "Updating OMP in sandbox home $SANDBOX_HOME_ABS..."
 echo ""
 
 docker run --rm \
-  --mount type=volume,src=omp-sandbox-bun,dst=/home/bun/.bun \
+  --mount "type=bind,src=${SANDBOX_HOME_ABS},dst=/home/bun" \
   omp-sandbox bash -c '
+    mkdir -p /home/bun/.bun/install/global /home/bun/.bun/bin &&
     cd /home/bun/.bun/install/global &&
     bun add @oh-my-pi/pi-coding-agent &&
-    mkdir -p /home/bun/.bun/bin &&
     ln -sf ../install/global/node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js /home/bun/.bun/bin/omp
   '
 

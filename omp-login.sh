@@ -23,8 +23,8 @@ set -euo pipefail
 #   devin           59653
 #
 # Required env var:
-#   OMP_HOME_MOUNT_PATH   Set by install.sh — the persistent OMP home dir
-# ---------------------------------------------------------------------------
+#   SANDBOX_HOME_MOUNT_PATH   Host path to persistent sandbox home, mounted
+#                             at /home/bun in every container
 
 PROVIDER="${1:-anthropic}"
 
@@ -45,8 +45,8 @@ esac
 # socat listens on a distinct port to avoid conflicting with OMP's bind
 SOCAT_PORT=$((PORT + 1))
 
-if [ -z "${OMP_HOME_MOUNT_PATH:-}" ]; then
-  echo "Error: OMP_HOME_MOUNT_PATH is not set."
+if [ -z "${SANDBOX_HOME_MOUNT_PATH:-}" ]; then
+  echo "Error: SANDBOX_HOME_MOUNT_PATH is not set."
   echo "Run ./install.sh first, then reload your shell."
   exit 1
 fi
@@ -61,8 +61,9 @@ if ! docker info &>/dev/null; then
   exit 1
 fi
 
-mkdir -p "$OMP_HOME_MOUNT_PATH"
-OMP_HOME_ABS="$(cd "$OMP_HOME_MOUNT_PATH" && pwd)"
+mkdir -p "$SANDBOX_HOME_MOUNT_PATH"
+chmod 700 "$SANDBOX_HOME_MOUNT_PATH"
+SANDBOX_HOME_ABS="$(cd "$SANDBOX_HOME_MOUNT_PATH" && pwd)"
 
 echo "Provider: $PROVIDER"
 echo "OMP callback port: $PORT (host browser → localhost:${PORT} → container socat:${SOCAT_PORT} → OMP:${PORT})"
@@ -73,8 +74,7 @@ echo ""
 
 docker run --rm -it \
   --name "omp-login-${PROVIDER}-$$" \
-  --mount "type=volume,src=omp-sandbox-bun,dst=/home/bun/.bun" \
-  --mount "type=bind,src=${OMP_HOME_ABS},dst=/home/bun/.omp" \
+  --mount "type=bind,src=${SANDBOX_HOME_ABS},dst=/home/bun" \
   --security-opt=no-new-privileges \
   --cap-drop=ALL \
   -p "${PORT}:${SOCAT_PORT}" \

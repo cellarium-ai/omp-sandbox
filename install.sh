@@ -23,20 +23,20 @@ fi
 echo "Docker: OK"
 echo ""
 
-# Prompt for OMP home directory
-DEFAULT_OMP_HOME="$HOME/.omp-sandbox-home"
-echo "OMP stores persistent data (memory, sessions, MCP config, login state)"
-echo "in a directory on your host, mounted as /home/bun/.omp in every container."
-echo "Do NOT use your real ~/.omp — keep it separate."
+# Prompt for persistent sandbox home directory
+DEFAULT_SANDBOX_HOME="$HOME/.omp-sandbox-home"
+echo "OMP, Bun, plugins, and agent skills store persistent data in a host"
+echo "directory mounted as /home/bun in every container."
+echo "Do NOT use your real home directory — keep sandbox state separate."
 echo ""
-printf "OMP home directory [%s]: " "$DEFAULT_OMP_HOME"
-read -r OMP_HOME_INPUT || OMP_HOME_INPUT=""
-OMP_HOME_INPUT="${OMP_HOME_INPUT:-$DEFAULT_OMP_HOME}"
+printf "Sandbox home directory [%s]: " "$DEFAULT_SANDBOX_HOME"
+read -r SANDBOX_HOME_INPUT || SANDBOX_HOME_INPUT=""
+SANDBOX_HOME_INPUT="${SANDBOX_HOME_INPUT:-$DEFAULT_SANDBOX_HOME}"
 # Expand leading ~ to $HOME (read does not perform tilde expansion)
-OMP_HOME_INPUT="${OMP_HOME_INPUT/#\~/$HOME}"
-mkdir -p "$OMP_HOME_INPUT"
-chmod 700 "$OMP_HOME_INPUT"
-echo "Using: $OMP_HOME_INPUT"
+SANDBOX_HOME_INPUT="${SANDBOX_HOME_INPUT/#\~/$HOME}"
+mkdir -p "$SANDBOX_HOME_INPUT"
+chmod 700 "$SANDBOX_HOME_INPUT"
+echo "Using: $SANDBOX_HOME_INPUT"
 echo ""
 
 echo "[1/3] Building Docker image (omp-sandbox)..."
@@ -51,7 +51,7 @@ echo ""
 
 SHELL_BLOCK="
 # >>> OMP Sandbox >>>
-export OMP_HOME_MOUNT_PATH=\"${OMP_HOME_INPUT}\"
+export SANDBOX_HOME_MOUNT_PATH=\"${SANDBOX_HOME_INPUT}\"
 alias omp-sandbox=\"${SCRIPT_PATH}\"
 # <<< OMP Sandbox <<<"
 
