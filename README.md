@@ -103,6 +103,64 @@ Exit the shell. The plugin is available in every subsequent `omp-sandbox` sessio
 
 ---
 
+## Using locally hosted Ollama models
+
+`omp` treats a locally running Ollama server as a keyless model provider — no `/login` needed;
+models just appear once Ollama answers. The connection runs in the **opposite direction** from
+the OAuth bridging below: the container dials *out* to Ollama on the host, so no `-p` /
+`--publish` is involved and nothing new is exposed by default.
+
+**How it works:** every `omp-sandbox` container runs with
+`--add-host=host.docker.internal:host-gateway`, so `host.docker.internal` always resolves to the
+host machine (Docker Desktop on macOS/Windows already provides that name; the flag is what makes
+it resolve on native Linux Docker too). That only gives the container a *route* to the host —
+Ollama still binds `127.0.0.1:11434` by default, which no container can ever reach, on any OS,
+because loopback means "myself" inside every network namespace. Rebind Ollama to listen beyond
+loopback and restart it:
+
+```bash
+# macOS — quit Ollama from the menu bar first, then:
+launchctl setenv OLLAMA_HOST "0.0.0.0:11434"
+open -a Ollama
+
+# Linux (systemd)
+sudo systemctl edit ollama
+#   [Service]
+#   Environment="OLLAMA_HOST=0.0.0.0:11434"
+sudo systemctl daemon-reload && sudo systemctl restart ollama
+```
+
+Then launch as usual — no new flags to remember:
+
+```bash
+omp-sandbox ~/dev/myproject
+```
+
+Inside OMP, Ollama's discovered models are selectable right away with `/model`.
+
+**Overriding the endpoint.** `omp-sandbox.sh` forwards `OLLAMA_BASE_URL` the same way it forwards
+`OPENAI_API_KEY` and friends: left unset, it defaults to `http://host.docker.internal:11434`
+inside the container. Export it on the host to point elsewhere instead — a non-default port, a
+remote machine, an Ollama container on a shared Docker network:
+
+```bash
+export OLLAMA_BASE_URL="http://192.168.1.50:11434"
+omp-sandbox ~/dev/myproject
+```
+
+**Security note.** `OLLAMA_HOST=0.0.0.0` binds every interface on the host, not just the Docker
+bridge — Ollama's API has no auth by default, so anything on your LAN can reach it too. To scope
+it down instead of trusting the network:
+
+- Linux: bind Ollama to the bridge gateway IP instead of `0.0.0.0` (check it with
+  `docker network inspect bridge`, usually `172.17.0.1`) so only containers and the host itself
+  can reach it, not the LAN. Or firewall it: `sudo ufw allow in on docker0 to any port 11434
+  proto tcp`.
+- macOS: Docker Desktop's networking has no equivalent bridge-only bind — `0.0.0.0` here really
+  does mean LAN-reachable. Fine on a trusted home network; don't do it on shared Wi-Fi.
+
+---
+
 ## Security model
 
 Mounted into the container:
@@ -113,6 +171,11 @@ Mounted into the container:
 Not mounted: real `~/.omp`, `~/.ssh`, `~/.config/gcloud`, `~/.aws`, Docker socket, full home directory.
 
 Caps dropped (`--cap-drop=ALL`), `--security-opt=no-new-privileges`, pids/memory/CPU limited.
+
+Every container also gets `--add-host=host.docker.internal:host-gateway`, a route *out* to the
+host machine (used for reaching locally hosted Ollama — see "Using locally hosted Ollama
+models"). No inbound ports are published by default; that route grants no access by itself,
+since what's reachable there depends entirely on what the host binds beyond loopback.
 
 ---
 

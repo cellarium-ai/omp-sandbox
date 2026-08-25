@@ -10,6 +10,10 @@ set -euo pipefail
 #
 # Required env var:
 #   OMP_HOME_MOUNT_PATH   Host path to the persistent OMP home directory
+#
+# Optional env var:
+#   OLLAMA_BASE_URL   In-container Ollama endpoint for locally hosted models
+#                     (default: http://host.docker.internal:11434; see README)
 # ---------------------------------------------------------------------------
 
 ARG1="${1:-}"
@@ -72,6 +76,7 @@ docker run --rm -it \
   --mount "type=bind,src=${MOUNT_SRC},dst=${MOUNT_DST}" \
   --mount "type=bind,src=${OMP_HOME_ABS},dst=/home/bun/.omp" \
   --mount "type=volume,src=omp-sandbox-bun,dst=/home/bun/.bun" \
+  --add-host=host.docker.internal:host-gateway \
   --security-opt=no-new-privileges \
   --cap-drop=ALL \
   --pids-limit=2048 \
@@ -83,5 +88,6 @@ docker run --rm -it \
   -e "OPENAI_API_KEY=${OPENAI_API_KEY:-}" \
   -e "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}" \
   -e "GOOGLE_API_KEY=${GOOGLE_API_KEY:-}" \
+  -e "OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}" \
   omp-sandbox \
   omp
