@@ -12,9 +12,8 @@ set -euo pipefail
 #   SANDBOX_HOME_MOUNT_PATH   Host path to persistent sandbox home, mounted
 #                             at /home/bun in every container
 #
-# Optional env var:
-#   OLLAMA_BASE_URL   In-container Ollama endpoint for locally hosted models
-#                     (default: http://host.docker.internal:11434; see README)
+# Env vars for the container come only from $SANDBOX_HOME_MOUNT_PATH/.sandbox.env
+# (KEY=value lines, docker --env-file), e.g. API keys, OLLAMA_BASE_URL.
 # ---------------------------------------------------------------------------
 
 ARG1="${1:-}"
@@ -71,6 +70,13 @@ fi
 
 CONTAINER_NAME="omp-${CONTAINER_LABEL}-$$"
 
+
+# Persistent env vars: docker --env-file (data only, no shell execution).
+ENVFILE_ARGS=()
+if [ -f "$SANDBOX_HOME_ABS/.sandbox.env" ]; then
+  ENVFILE_ARGS=(--env-file "$SANDBOX_HOME_ABS/.sandbox.env")
+fi
+
 docker run --rm -it \
   --name "$CONTAINER_NAME" \
   --workdir "$WORKDIR" \
@@ -85,9 +91,6 @@ docker run --rm -it \
   -e "TERM=${TERM:-xterm-256color}" \
   -e "COLORTERM=${COLORTERM:-truecolor}" \
   -e FORCE_COLOR=1 \
-  -e "OPENAI_API_KEY=${OPENAI_API_KEY:-}" \
-  -e "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}" \
-  -e "GOOGLE_API_KEY=${GOOGLE_API_KEY:-}" \
-  -e "OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}" \
+  ${ENVFILE_ARGS[@]+"${ENVFILE_ARGS[@]}"} \
   omp-sandbox \
   omp

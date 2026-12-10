@@ -129,6 +129,17 @@ bun install -g @some/omp-plugin
 
 Exit shell. Plugin is available in every subsequent `omp-sandbox` session.
 
+
+---
+
+## Persistent env vars (`.sandbox.env`)
+
+Put `KEY=value` lines in `$SANDBOX_HOME_MOUNT_PATH/.sandbox.env`; they are injected into every
+container at launch (`docker --env-file`: plain `KEY=value`, no quotes, `export`, or `$VAR`).
+Edits apply on next launch. Host-exported vars are NOT forwarded; put API keys here too.
+Paths must be container paths (e.g. `/home/bun/gcp-key.json`). `chmod 600` the file; the agent
+can read it.
+
 ---
 
 ## Using locally hosted Ollama models
@@ -166,14 +177,17 @@ omp-sandbox ~/dev/myproject
 
 Inside OMP, Ollama's discovered models are selectable right away with `/model`.
 
-**Overriding the endpoint.** `omp-sandbox.sh` forwards `OLLAMA_BASE_URL` the same way it forwards
-`OPENAI_API_KEY` and friends: left unset, it defaults to `http://host.docker.internal:11434`
-inside the container. Export it on the host to point elsewhere instead — a non-default port, a
-remote machine, an Ollama container on a shared Docker network:
+**Opting in.** Nothing is set unless `OLLAMA_BASE_URL` is in `.sandbox.env`, so users
+without Ollama never get a failed-discovery warning. Add it to point at your server — the
+default host address, a non-default port, a remote machine, or an Ollama container on a shared
+Docker network:
 
 ```bash
-export OLLAMA_BASE_URL="http://192.168.1.50:11434"
-omp-sandbox ~/dev/myproject
+# Ollama on this machine (after rebinding it past loopback, above):
+OLLAMA_BASE_URL=http://host.docker.internal:11434
+
+# Or a remote server / non-default port:
+OLLAMA_BASE_URL=http://192.168.1.50:11434
 ```
 
 **Security note.** `OLLAMA_HOST=0.0.0.0` binds every interface on the host, not just the Docker

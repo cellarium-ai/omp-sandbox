@@ -34,7 +34,13 @@ SANDBOX_HOME_ABS="$(cd "$SANDBOX_HOME_MOUNT_PATH" && pwd)"
 echo "Updating OMP in sandbox home $SANDBOX_HOME_ABS..."
 echo ""
 
+ENVFILE_ARGS=()
+if [ -f "$SANDBOX_HOME_ABS/.sandbox.env" ]; then
+  ENVFILE_ARGS=(--env-file "$SANDBOX_HOME_ABS/.sandbox.env")
+fi
+
 docker run --rm \
+  ${ENVFILE_ARGS[@]+"${ENVFILE_ARGS[@]}"} \
   --mount "type=bind,src=${SANDBOX_HOME_ABS},dst=/home/bun" \
   omp-sandbox bash -c '
     mkdir -p /home/bun/.bun/install/global /home/bun/.bun/bin &&

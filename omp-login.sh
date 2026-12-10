@@ -72,6 +72,11 @@ echo "Inside OMP, run: /login $PROVIDER"
 echo "Approve in your browser — the callback will reach OMP directly, no paste needed."
 echo ""
 
+ENVFILE_ARGS=()
+if [ -f "$SANDBOX_HOME_ABS/.sandbox.env" ]; then
+  ENVFILE_ARGS=(--env-file "$SANDBOX_HOME_ABS/.sandbox.env")
+fi
+
 docker run --rm -it \
   --name "omp-login-${PROVIDER}-$$" \
   --mount "type=bind,src=${SANDBOX_HOME_ABS},dst=/home/bun" \
@@ -81,8 +86,6 @@ docker run --rm -it \
   -e "TERM=${TERM:-xterm-256color}" \
   -e "COLORTERM=${COLORTERM:-truecolor}" \
   -e FORCE_COLOR=1 \
-  -e "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}" \
-  -e "OPENAI_API_KEY=${OPENAI_API_KEY:-}" \
-  -e "GOOGLE_API_KEY=${GOOGLE_API_KEY:-}" \
+  ${ENVFILE_ARGS[@]+"${ENVFILE_ARGS[@]}"} \
   omp-sandbox \
   bash -c "socat TCP-LISTEN:${SOCAT_PORT},fork,reuseaddr TCP:127.0.0.1:${PORT} & exec omp"
