@@ -41,9 +41,11 @@ Reload: `source ~/.zshrc`.
 This host directory is mounted at `/home/bun` in every container. It contains all sandbox-user state:
 
 ```text
-.omp/       OMP memory, sessions, login state, MCP config
-.bun/       Bun package cache, global installs, plugins
-.agents/    Ponytail, Caveman, and other installed agent skills
+.omp/          OMP memory, sessions, login state, MCP config
+.bun/          Bun package cache, global installs, plugins
+.agents/       Ponytail, Caveman, and other installed agent skills
+.sandbox.env   Persistent environment variables (see below)
+.config/, .ssh/, ...  Tool state (gcloud, ssh keys) the sandbox user creates
 ```
 
 Do not point it at real laptop home. Use separate directory such as `~/dev/omp_container_mounts`.
@@ -134,11 +136,27 @@ Exit shell. Plugin is available in every subsequent `omp-sandbox` session.
 
 ## Persistent env vars (`.sandbox.env`)
 
-Put `KEY=value` lines in `$SANDBOX_HOME_MOUNT_PATH/.sandbox.env`; they are injected into every
-container at launch (`docker --env-file`: plain `KEY=value`, no quotes, `export`, or `$VAR`).
-Edits apply on next launch. Host-exported vars are NOT forwarded; put API keys here too.
-Paths must be container paths (e.g. `/home/bun/gcp-key.json`). `chmod 600` the file; the agent
-can read it.
+`$SANDBOX_HOME_MOUNT_PATH/.sandbox.env` is the **only** source of environment variables for the
+container. `omp-sandbox`, `omp-login` and `omp-update` pass it to `docker run --env-file` at
+launch. Host-exported variables (`ANTHROPIC_API_KEY`, `OLLAMA_BASE_URL`, ...) are **not**
+forwarded, and nothing is set if the file is missing.
+
+Format is Docker's, not shell: plain `KEY=value` lines, `#` comment lines, no quotes, no
+`export`, no `$VAR` expansion. Edits apply on the next launch, not to a running session. Create
+it with `chmod 600`. Values must be container paths, e.g. gcloud:
+
+```bash
+cat > "$SANDBOX_HOME_MOUNT_PATH/.sandbox.env" <<'EOF'
+ANTHROPIC_API_KEY=sk-ant-...
+GOOGLE_CLOUD_PROJECT=my-project
+CLOUDSDK_CORE_PROJECT=my-project
+GOOGLE_APPLICATION_CREDENTIALS=/home/bun/.omp/tools/config/gcloud/service-account-key.json
+EOF
+chmod 600 "$SANDBOX_HOME_MOUNT_PATH/.sandbox.env"
+```
+
+Verify inside a session: `env | grep -E 'GOOGLE|CLOUDSDK'`. Shell startup files such as
+`/home/bun/.bashrc` are not sourced by OMP, so exports there do not reach it.
 
 ---
 
@@ -209,7 +227,13 @@ Mounted into the container:
 - Project dir(s) — read/write
 - `SANDBOX_HOME_MOUNT_PATH` → `/home/bun` — read/write, persistent sandbox-only home
 
-Not mounted: real laptop home, `~/.ssh`, `~/.config/gcloud`, `~/.aws`, Docker socket.
+Not mounted: real laptop home, `~/.ssh`, `~/.config/gcloud`, `~/.aws`, Docker socket. The laptop's
+copies are never visible; the sandbox home has its own `~/.ssh`, `~/.config/gcloud`, etc., which
+persist across sessions. Put credentials there (or in `.sandbox.env`) deliberately.
+
+Anything in the sandbox home — including `.sandbox.env` and key files — is readable by the agent
+and by anything it runs. Use scoped, revocable credentials (e.g. a least-privilege service
+account), never your personal ones. Host shell env vars are not forwarded.
 
 Caps dropped (`--cap-drop=ALL`), `--security-opt=no-new-privileges`, pids/memory/CPU limited.
 
